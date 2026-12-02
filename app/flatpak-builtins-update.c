@@ -82,13 +82,13 @@ find_update_refs (GPtrArray     *dirs,
   g_autofree char *arch = NULL;
   g_autofree char *branch = NULL;
   FlatpakKinds matched_kinds;
-  g_autoptr(GHashTable) names = g_hash_table_new (g_str_hash, g_str_equal);
+  g_autoptr(GHashTable) distinct_full_refs = g_hash_table_new (g_str_hash, g_str_equal);
 
   if (!flatpak_split_partial_ref_arg (pref, kinds, opt_arch, default_branch,
                                       &matched_kinds, &id, &arch, &branch, error))
     return FALSE;
 
-  for (guint i = 0; i < dirs->len; i++)
+  for (size_t i = 0; i < dirs->len; i++)
     {
       FlatpakDir *dir = g_ptr_array_index (dirs, i);
       GPtrArray *refs = flatpak_dir_find_installed_refs (dir, id, branch, arch, matched_kinds & kinds,
@@ -98,20 +98,20 @@ find_update_refs (GPtrArray     *dirs,
       g_ptr_array_add (refs_by_dir, refs);
 
       /* Multiple installations of the same full ref count as one match. */
-      for (guint j = 0; j < refs->len; j++)
+      for (size_t j = 0; j < refs->len; j++)
         {
           FlatpakDecomposed *ref = g_ptr_array_index (refs, j);
-          g_hash_table_add (names, (gpointer) flatpak_decomposed_get_ref (ref));
+          g_hash_table_add (distinct_full_refs, (gpointer) flatpak_decomposed_get_ref (ref));
         }
     }
 
-  if (g_hash_table_size (names) == 0)
+  if (g_hash_table_size (distinct_full_refs) == 0)
     return flatpak_fail_error (error, FLATPAK_ERROR_NOT_INSTALLED, "%s not installed", pref);
 
-  if (g_hash_table_size (names) > 1)
+  if (g_hash_table_size (distinct_full_refs) > 1)
     {
       guint len;
-      g_autofree char **matches = (char **) g_hash_table_get_keys_as_array (names, &len);
+      g_autofree char **matches = (char **) g_hash_table_get_keys_as_array (distinct_full_refs, &len);
       g_autofree char *choices = NULL;
 
       qsort (matches, len, sizeof (char *), flatpak_strcmp0_ptr);
