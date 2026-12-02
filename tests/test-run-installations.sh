@@ -108,11 +108,15 @@ old_stable=$($FLATPAK info --user --show-commit "$stable_ref")
 make_updated_runtime test "" master UPDATED-MASTER
 make_updated_runtime test "" stable UPDATED-STABLE
 
-if $FLATPAK update --user --noninteractive "$master_ref" org.test.Platform > /dev/null 2>update-error; then
-    assert_not_reached "an ambiguous runtime ID updated multiple branches"
-fi
-assert_file_has_content update-error "$master_ref"
-assert_file_has_content update-error "$stable_ref"
+assert_ambiguous_update () {
+    if $FLATPAK update --noninteractive "$@" > /dev/null 2>update-error; then
+        assert_not_reached "an ambiguous runtime ID updated multiple branches"
+    fi
+    assert_file_has_content update-error "$master_ref"
+    assert_file_has_content update-error "$stable_ref"
+}
+
+assert_ambiguous_update --user org.test.Platform
 assert_streq "$($FLATPAK info --user --show-commit "$master_ref")" "$old_master"
 assert_streq "$($FLATPAK info --user --show-commit "$stable_ref")" "$old_stable"
 ok "ambiguous update lists the matching refs before deploying changes"
@@ -124,5 +128,14 @@ for selector in --user --system --installation=alt; do
 done
 assert_streq "$($FLATPAK info --user --show-commit "$stable_ref")" "$old_stable"
 ok "an explicit update applies to all installations containing the same ref"
+
+$FLATPAK uninstall --user --noninteractive "$master_ref" >&2
+make_updated_runtime test "" master SPLIT-MASTER
+assert_ambiguous_update "$master_ref" org.test.Platform
+for selector in --system --installation=alt; do
+    assert_streq "$($FLATPAK info "$selector" --show-commit "$master_ref")" "$expected_master"
+done
+assert_streq "$($FLATPAK info --user --show-commit "$stable_ref")" "$old_stable"
+ok "ambiguous update preserves branches installed in different installations"
 
 done_testing
